@@ -6,6 +6,7 @@
    4. DDD and Agile
    5. How to apply DDD in legacy systems?
    6. DDD, bounded contexts and microservices
+   7. Tactical DDD
    
 2. Arquitectura hexagonal: Puertos y adaptadores 
    A good way to implement DDD.
@@ -40,7 +41,7 @@ In the alternative approach, we design our system based on the data model. Typic
 ERD and DDD model, both models the business domains but the ERD it's build from storage perspective, while the DDD model is optimized for the business domain which includes behavior and rules.
 Both models have entities but the DDD model has more behavior and rules, while the ERD is more focused on data and relationships.
 
-### Strategic DDD: Subdomains and contexts
+### 1.1- Strategic DDD: Subdomains and contexts
 
 
 #### Subdomains
@@ -291,7 +292,7 @@ This dimensions can be combined. i.e: Two bounded context can have OHS + PL + Co
 No clear boundaries are set so we end up with inconsistent definitions of concepts and rules, and the system becomes difficult to maintain and evolve. 
 Often they are risky to change, have incomplete test coverage, etc...
 
-### Event Storming: Discovering the domain
+### 1.2- Event Storming: Discovering the domain
 
 Event Storming is a collaborative workshop technique used in Domain-Driven Design (DDD) to discover 
 and model a business domain by starting from domain events— things that happened in the business.
@@ -603,7 +604,7 @@ Domain experts, developers, architects, product managers, business analysts, and
 can contribute to understanding the business domain.
 
 
-### DDD and Agile
+### 1.3- DDD and Agile
 
 One might think that DDD is incompatible with Agile because DDD emphasizes upfront modeling and Agile emphasizes iterative development.
 That might be true for strategic DDD, but not for tactical DDD.
@@ -647,7 +648,7 @@ DDD answers how to discover and model the business domain
 Strategic DDD is more like an upfront activity. You don't want to rediscover your entire strategic architecture every sprint
 But even this should be treated as hypotheses, not immutable architecture.
 
-### How to apply DDD in legacy systems?
+### 1.4- How to apply DDD in legacy systems?
 
 What happens when the existing system's boundaries don't correspond to the business boundaries.
 The key is to distinguish discovering the domain from redesigning the existing software.
@@ -692,12 +693,89 @@ Help yourself with some patterns to incrementally migrate from a legacy system t
 Strangler Fig Pattern — gradually replace parts of a legacy system (do not rewrite the whole legacy at once).
 Branch by Abstraction — introduce an abstraction and migrate implementations incrementally.
 
-### DDD, bounded contexts and microservices
+### 1.5- DDD, bounded contexts and microservices
 
 Sounds good, but I can also have bounded contexts as modules inside a monolith, or as serverless functions.
 Or some bounded contexts can be implemented as microservices and some others as modules inside a monolith.
 And in the future I can extract them as microservices if I want to. 
 This a change in the solution space, the software architecture, not in the problem space. 
+
+
+### 1.6- Tactical DDD
+
+Entity: Has a unique identifier that allows us to distinguish them among the same type and other types.
+        Usually an entity will be a mutable object, its state will change over time.
+        It can, however, be immutable. What separates an Entity from other tools is its uniqueness 
+        and its individuality.
+        Example in e-commerce: ShoppingCart. Even if my shopping cart contains the same items than yours,
+                               it is my shopping cart. Identity is crucial.
+
+ValueObject: Immutable concept with no identity. Equivalence of value objects is done by comparing its 
+             attributes.
+             Example in e-commerce: 
+             Discount type:Percentual, amount
+             A 20% discount is a 20% discount, it doesn't have an identity.
+             Can a Discount be an Entity? That depends on the domain model...
+             If the Discount can have a life cycle like a start and end day, elegibility (when this discount would apply it. segmentation new users)...
+             Now Discount has a lifecycle and can be in different states so we model it as an Entity.
+             In fact, now I think that we can have a Promotion as an entity and AppliedDiscount as a
+             ValueObject.
+                
+
+Aggregate: Composition of one or more entities and Value Objects with one entity being the Aggregate Root.
+           The root element of an Aggregate owns the other elements clustered inside it.
+           Ex: In an e-commerce, 
+           ShoppingCart is an entity and the Aggregate Root of an Aggregate that also
+           includes CartItems(productId, quantity, unitPrize, .. and Discounts)
+
+Each Aggregate forms a transactional consistency boundary. Which is not necessarily a database transaction!
+Aggregate is the unit within which you guarantee business invariants.
+In Mongo DB you could persist the whole aggregate as a Json document (MongoDB guarantees atomicity for writes to a single document)
+
+An Aggregate is not a persistence structure. I can decide to persist Cart and Cart items independently, in a different MongoDB documents.
+But then the totalCartAmount has to be persisted in the Items document not with the Cart. If I persist the total amount in the Cart document
+(and I'm not using a multi write transaction from MongoDB) I have eventual consistency in my reading path and I could parse both documents and
+build a Shopping Cart where the totalAmount doesn't match the sum of the amounts of Cart Items.
+This last design would be bad because the Aggregate is not preserving the business invariants.
+
+If we persist ShoppingCart in two files with total amount in the CartItems document.
+In the ShoppingCart we put, the user that owns the cart and the status OPEN/CLOSED. 
+We have another invariant: when cart is closed no changes can be done in items.
+In this design we can consider the level consistency we want or we accept for each invariant:
+
+Invariant	                             Consistency
+Items and their total amount	           Strong
+Cart status and item availability	       Eventual
+Cart ownership	                           Strong (if maintained in Cart document)
+
+
+
+Aggregate Rules:
+
+- Protect business invariants inside aggregate boundaries
+- Design small Aggregates.
+  Small pieces, good composability.
+- Reference other Aggregates by identity only. Not direct object reference
+  Otherwise when you load an aggregate from the storage, you will end up loading the whole app state.
+  This prevents modifying other aggregates in the same transaction (business transaction that keeps invariants).
+  This makes it easy for us to use different storage systems (relational, Document DB...)
+
+- Update other aggregates using eventual consistency.
+  One Aggregate is updated and publishes a Domain Event that can be consumed by the same bounded context or another.
+  In case of the event being consumed by the same bounded context, we don't need a full-blown messaging middleware.
+  
+
+
+Anemic domain and Functional Programming
+
+Anemic Domain: Antippatern or smell. No business rules, no behavior encoded in the model, only data.
+               This means you take the overhead of DDD without collecting its benefits.
+               If you have classes that have only getters and setters it looks like an anemic model.
+
+Functional programming promotes the separation of data types and behavior so the smell of Anemic model does not apply.
+In functional programming entities will be immutable. 
+
+ 
 
 
 ## 5. CDC: Change Data Capture
