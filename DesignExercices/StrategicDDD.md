@@ -89,12 +89,6 @@ Online Education Division
         └── Online Platform
 ```
 
-However, the university has started experiencing significant problems.
-
----
-
-## The Problems
-
 The same concepts exist in multiple systems.
 
 For example, all three platforms have something called a **Student**.
@@ -136,7 +130,7 @@ The university therefore has three different implementations of concepts such as
 * Payment
 * Notification
 
-This has led to duplicated functionality and increasing integration problems.
+This has led to some duplicated functionality and integration problems.
 
 ---
 
@@ -283,6 +277,8 @@ For each subdomain:
 Propose the likely **Bounded Contexts**.
 
 Explain the reasoning behind and how would you identify and refine the bounded contexts.
+
+Maybe Notifications could be a separate generic/no core bounded context.
 
 ---
 
