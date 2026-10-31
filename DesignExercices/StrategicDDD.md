@@ -254,6 +254,14 @@ The CTO asks your DDD team to perform a **Strategic DDD exercise**.
 
 # Questions for Students
 
+
+## Question 0 — Organization vs subdomain vs BC
+Explain the distinction between:
+
+* organizational department
+* subdomain
+* bounded context
+
 ## Question 1 — Identify the Subdomains
 
 What are the likely **subdomains** of Global University?
@@ -268,19 +276,13 @@ For each subdomain:
     * Supporting
     * Generic
 
-Do **not** use the organizational departments as your answer without analysing whether they actually represent business subdomains.
-
 ---
 
 ## Question 2 — Identify the Bounded Contexts
 
-Based on the domain analysis, propose the likely **Bounded Contexts**.
+Propose the likely **Bounded Contexts**.
 
-Explain:
-
-* Which concepts belong to each context.
-* Why those concepts form a coherent model.
-* Where the boundaries between models should be.
+Explain the reasoning behind and how would you identify and refine the bounded contexts.
 
 ---
 
@@ -304,166 +306,34 @@ Should the university create a single canonical `Student` model shared by the en
 
 Explain your reasoning.
 
----
-
-## Question 5 — What Should Happen to "Enrollment"?
-
-The word **Enrollment** is currently used differently by Undergraduate, Postgraduate and Online Education.
-
-Should there be one universal `Enrollment` model?
-
-If not, how would you model the situation?
 
 ---
 
-## Question 6 — Organization vs Domain
+## Question 5 — Stewardship of Bounded Context?
 
-The new organizational structure is:
+Define Stewardship and explain how would you decide the stewardship of the software.
 
-```text
-Admissions
-Learning
-Assessment
-Student Administration
-Finance
-```
-
-Suppose your Strategic DDD analysis discovers:
-
-```text
-Admissions
-Learning
-Assessment
-Student Administration
-Finance
-```
-
-as the same five subdomains.
-
-Does this mean the organizational structure is necessarily the correct way to define the bounded contexts?
-
-Explain the distinction between:
-
-* organizational department
-* subdomain
-* bounded context
-
----
-
-## Question 7 — One Subdomain, Multiple Bounded Contexts
-
-Suppose the **Assessment** subdomain contains two very different business models:
-
-### Academic Assessment
-
-* exams
-* assignments
-* grading
-* academic integrity
-* grade appeals
-
-### Professional Certification
-
-* certification exams
-* certification attempts
-* certification validity
-* professional accreditation
-* certificate renewal
-
-They are both part of the university's Assessment business capability.
-
-Would you necessarily create one Assessment Bounded Context?
-
-Why might you create two?
-
----
-
-## Question 8 — Multiple Subdomains, One Bounded Context
-
-Consider the following two subdomains:
-
-### Course Catalog
-
-Responsible for:
-
-* available courses
-* course descriptions
-* prerequisites
-* course versions
-
-### Learning Experience
-
-Responsible for:
-
-* course access
-* learning materials
-* student progress
-* completion
-
-The university currently has a small team and these two areas are tightly coupled.
-
-Would it ever make sense to put both into a single Bounded Context?
-
-What would you look at before making that decision?
-
----
-
-## Question 9 — Who Owns the Bounded Context?
-
-Suppose Strategic DDD identifies:
-
-```text
-                ┌─────────────────────┐
-                │ Learning BC         │
-                └─────────────────────┘
-                   ↑       ↑       ↑
-                   │       │       │
-             Undergraduate Postgraduate Online
-```
-
-But the organization is still structured around:
-
-```text
-Undergraduate
-Postgraduate
-Online Education
-```
-
-Who should own the Learning Bounded Context?
-
-Does DDD require the university to create a new "Learning Team"?
-
----
-
-## Question 10 — The Reorganization Test
-
-Imagine that the university **had performed Strategic DDD before the reorganization**.
-
-At that time, the organization looked like:
-
-```text
-Undergraduate
-Postgraduate
-Online
-```
-
-Would you expect Strategic DDD to discover:
-
-```text
-Undergraduate BC
-Postgraduate BC
-Online BC
-```
-
-or something different?
-
-Explain why.
 
 ---
 
 # Teacher's Answer Key
 
+
+Original organization: Optimized around customer segments (Undergraduate, Postgraduate, Online).
+New organization: Optimized around business capabilities (Admissions, Learning, Assessment, etc.).
+The reorganization doesn't create the subdomains. 
+It makes the organizational structure more closely reflect the business capabilities that already exist.
+
+Each software service (Undergraduate, postgraduate, online) has its own definition of concepts like Student, enrollment, etc...
+this points to think that each service holds a bounded context with its ubiquitous language.
+But, at the same time, it's said that there are functionality duplication between systems and
+this open the door to interpret that bounded context can be re assessed.
+
+Looks like multiple Subdomains will be served by few Bounded Context
+
+
 ## 1. Likely Subdomains
+Key: Subdomains are business capabilities and those not change with the organization structure.
 
 A strong answer would probably identify something like:
 
@@ -479,128 +349,32 @@ A strong answer would probably identify something like:
 | Payments                  | Generic                               | Often commodity infrastructure/service                                      |
 
 The important thing is that **students should justify the classification** rather than merely label everything related to students as Core.
-
+Ex: For an elite university Recruitment & Admissions can be core.
 There is also no universally correct classification. For example, an online university could consider its Learning Experience highly differentiating while a certification institution might consider Assessment part of its core competitive advantage.
 
 ---
 
 # 2. Likely Bounded Contexts
 
-A reasonable model might be:
+Key: Looks like Undergraduate, Postgraduate and Online are bounded context because each have its own definition of the same entity,
+but at the same time there are duplication so we can do some Event Storming to re assess the bounded contexts
 
-```text
-Recruitment & Admissions BC
-Learning BC
-Assessment BC
-Student Administration BC
-Finance BC
-```
-
-But a particularly good student should explain that this is a **hypothesis**, not something automatically derived from the department names.
-
-The boundaries should come from:
-
-* ubiquitous language
-* business rules
-* model coherence
-* ownership of concepts
-* consistency requirements
-* rate of change
-* autonomy
-* integration complexity
-
-For example:
-
-```text
-                    UNIVERSITY
-                        │
-       ┌────────────────┼────────────────┐
-       │                │                │
- Admissions         Learning        Assessment
-       │                │                │
-       └─────── Student Administration ───┘
-                        │
-                     Finance
-```
-
-The exact decomposition could legitimately differ if the students provide good reasoning.
-
----
+We have to check if the duplicated functionality belongs to one of the existing bounded context or if we will have to extract it to a new one.
 
 # 3. Department ≠ Bounded Context
 
 The correct answer is **no**.
 
-The organizational department is an organizational concept.
+The organizational department is an organizational concept, a boundary around people.
 
 A bounded context is a **model boundary**.
 
 They can align, but they don't have to.
 
-For example:
-
-```text
-Department                  Bounded Context
-────────────────────────────────────────────
-Learning                    Learning
-```
-
-could be a good alignment.
-
-But this is also possible:
-
-```text
-Assessment Department
-       │
-       ├── Academic Assessment BC
-       └── Certification BC
-```
-
-And:
-
-```text
-Course Catalog ─────┐
-                    ├── Learning BC
-Learning Experience ┘
-```
-
-So:
-
-> **Don't derive the domain model from the org chart.**
-
----
 
 # 4. Student
 
 There should **not necessarily be one universal Student model**.
-
-For example:
-
-```text
-Admissions BC
-
-Applicant
-AdmissionApplication
-AdmissionOffer
-```
-
-Once admitted:
-
-```text
-Student Administration BC
-
-Student
-Enrollment
-Program
-```
-
-And Learning may have:
-
-```text
-Learner
-CourseAccess
-LearningProgress
-```
 
 The same person can therefore appear as different concepts in different contexts.
 
@@ -614,206 +388,8 @@ A particularly good answer might say:
 
 ---
 
-# 5. Enrollment
 
-This is an excellent test of whether students understand bounded contexts.
-
-There should probably **not be one universal Enrollment model**.
-
-For example:
-
-```text
-Student Administration BC
-
-Enrollment
-    student
-    program
-    academicPeriod
-```
-
-while:
-
-```text
-Learning BC
-
-CourseAccess
-    learner
-    course
-    accessPeriod
-```
-
-And perhaps:
-
-```text
-Online Commerce / Finance
-
-CoursePurchase
-    customer
-    product
-    payment
-```
-
-They may all refer to related business phenomena, but the models have different meanings and rules.
-
-The important principle:
-
-> Same word ≠ same concept.
-
-And conversely:
-
-> Different names ≠ necessarily different concepts.
-
-Students should look at **meaning and rules**, not names.
-
----
-
-# 6. Department vs Subdomain vs Bounded Context
-
-This is probably the most important question.
-
-### Department
-
-An **organizational structure**.
-
-It answers:
-
-> "Who is responsible for what?"
-
-### Subdomain
-
-A **business/problem-space concept**.
-
-It answers:
-
-> "What business problem/capability exists?"
-
-### Bounded Context
-
-A **solution-space/model boundary**.
-
-It answers:
-
-> "Where does a particular domain model and language have a defined meaning?"
-
-So:
-
-```text
-ORGANIZATION
-
-Learning Department
-        │
-        ├── Course Catalog
-        ├── Learning Experience
-        └── Student Progress
-```
-
-doesn't automatically mean:
-
-```text
-Learning BC
-```
-
-Nor does:
-
-```text
-Learning Subdomain
-```
-
-automatically imply:
-
-```text
-Learning Department
-```
-
-These are three different dimensions.
-
----
-
-# 7. One Subdomain → Multiple Bounded Contexts
-
-**Yes, absolutely.**
-
-This is a very good example.
-
-You could have:
-
-```text
-Assessment Subdomain
-        │
-        ├── Academic Assessment BC
-        │
-        └── Professional Certification BC
-```
-
-Both belong to the same broader business capability, but their models may be substantially different.
-
-For example:
-
-```text
-Academic Assessment
-
-Exam
-Assignment
-Grade
-GradeAppeal
-AcademicIntegrityCase
-```
-
-versus:
-
-```text
-Professional Certification
-
-CertificationExam
-Attempt
-Certification
-ValidityPeriod
-Renewal
-```
-
-They have different:
-
-* language
-* rules
-* processes
-* stakeholders
-* lifecycles
-
-Therefore separating them can make sense.
-
----
-
-# 8. Multiple Subdomains → One Bounded Context
-
-Also **yes**.
-
-For example:
-
-```text
-Course Catalog ───────┐
-                      ├── Learning BC
-Learning Experience ──┘
-```
-
-This can make sense if the models are highly cohesive.
-
-You should evaluate:
-
-* How tightly coupled are the concepts?
-* Do they use the same language?
-* Do they change together?
-* Do the same people understand both?
-* Do they share business rules?
-* Would separating them create expensive integration?
-* Is there a meaningful boundary between the models?
-
-A particularly good student should recognize that:
-
-> A bounded context is not simply a container for one subdomain. It is a boundary around a coherent model.
-
----
-
-# 9. Stewardship / Ownership
+# 5. Stewardship / Ownership
 
 DDD does **not** say:
 
@@ -823,140 +399,4 @@ Instead:
 
 > A bounded context needs clear stewardship, and the organizational structure should support that stewardship.
 
-Several solutions are possible.
-
-### Option A — Learning Team
-
-```text
-Learning Team
-      │
-      └── Learning BC
-           ↑    ↑    ↑
-        Under Post  Online
-```
-
-Very clean.
-
-### Option B — Shared ownership
-
-The university could establish a cross-division team responsible for the Learning BC.
-
-### Option C — Segment teams
-
-If Undergraduate, Postgraduate and Online genuinely have different Learning models, the university might eventually discover:
-
-```text
-Undergraduate Learning BC
-Postgraduate Learning BC
-Online Learning BC
-```
-
-The important point is that **team boundaries should be evaluated against the domain boundaries**, rather than blindly assuming either one determines the other.
-
----
-
-# 10. The Reorganization Test
-
-This is the key strategic DDD question.
-
-If Strategic DDD had been performed **before** the reorganization, we should **not automatically expect**:
-
-```text
-Undergraduate BC
-Postgraduate BC
-Online BC
-```
-
-We might instead have discovered:
-
-```text
-Admissions BC
-Learning BC
-Assessment BC
-Student Administration BC
-Finance BC
-```
-
-because the **business capabilities existed independently of the organizational structure**.
-
-The old organization:
-
-```text
-Undergraduate
-Postgraduate
-Online
-```
-
-was one way of structuring the people.
-
-It does not necessarily represent the structure of the domain.
-
-After the reorganization:
-
-```text
-Admissions
-Learning
-Assessment
-Student Administration
-Finance
-```
-
-the organization happens to look more like the domain decomposition.
-
-But that doesn't prove that the organizational structure created the domain boundaries.
-
-It may simply mean that management eventually reorganized around the same business capabilities that DDD would have discovered.
-
----
-
-# The Core Lesson for Students
-
-I'd make this the conceptual objective of the exercise:
-
-```text
-             PROBLEM SPACE
-                  │
-                  ▼
-             SUBDOMAINS
-                  │
-                  ▼
-        ┌───────────────────┐
-        │ Domain modelling  │
-        │ language + rules  │
-        └───────────────────┘
-                  │
-                  ▼
-          BOUNDED CONTEXTS
-                  │
-                  ▼
-             SOLUTION SPACE
-                  │
-                  ▼
-              SOFTWARE
-```
-
-while separately:
-
-```text
-             ORGANIZATION
-                  │
-        ┌─────────┴─────────┐
-        ▼                   ▼
-     Teams             Departments
-```
-
-These two structures **influence each other**, but they are not the same thing.
-
-And this is where **Conway's Law** becomes interesting:
-
-> The organization and the software architecture tend to influence each other.
-
-So the strategic DDD question isn't:
-
-> **"How do we make the bounded contexts match the departments?"**
-
-It is:
-
-> **"What are the meaningful business boundaries, what models belong inside them, and what organizational structure will allow us to steward those boundaries effectively?"**
-
-That distinction is exactly what I'd expect the strongest students to identify.
+Each BC should have it team and its costumers would be the different departments.  
