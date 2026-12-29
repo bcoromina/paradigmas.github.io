@@ -11,9 +11,9 @@
 2. Arquitectura hexagonal: Puertos y adaptadores 
    A good way to implement DDD.
 3. CQRS
-4. Event sourcing
-5. Change data capture
-6Consistencia eventual
+4. Event Driven Architecture
+5. Change Data Capture
+6. Eventual Consistency
 -----------------------
 
 ## 1. Domain Driven Design
@@ -768,15 +768,154 @@ Aggregate Rules:
 
 Anemic domain and Functional Programming
 
-Anemic Domain: Antippatern or smell. No business rules, no behavior encoded in the model, only data.
+Anemic Domain: Anti pattern or smell. No business rules, no behavior encoded in the model, only data.
                This means you take the overhead of DDD without collecting its benefits.
                If you have classes that have only getters and setters it looks like an anemic model.
 
 Functional programming promotes the separation of data types and behavior so the smell of Anemic model does not apply.
 In functional programming entities will be immutable. 
 
- 
+## 2. Arquitectura hexagonal: Ports and adapters. A good way to implement DDD. 
 
+## 3- **CQRS**: Command Query Responsibility Segregation
+
+
+
+- One path handle state updates
+- It updates 3 different schemas variants corresponding to different query needs
+
+Problem: Eventual consistency (inconsistency window)
+Suited when the write path is very different that the read path. Like unfrequent writes that triggers complex calculations, frequent simple reads.
+
+
+Possible implementation:
+
+- Write path produce events that are stored in a Kafka topic. Writes are fast
+- The consumers calculate a view of the current state by reducing the event flow suitable for each use case.
+  One can be a search index database like Elasticsearch (full text search), another for data analytics like Snowflake,
+  SQL database for regular operations.
+  Customer service needs to retrieve an order and its current status. Regular SQL
+  The search engine needs to find orders using customer names, product names, filters... Elasticsearch
+  The analytics team needs to calculate sales by product, country, month, etc... Snowflake
+
+You can have CQRS with event driven projections.
+
+How can we have CQRS without event sourcing:
+
+We do write operation in a conventional SQL database. We use a Change Data Capture tool to publish events to feed other
+read views of the state (optimized for the use case). Is not an event source architecture because the
+source of truth for the state is not an event log.
+
+
+DDD cheat sheet https://github.com/ddd-crew/context-mapping?tab=readme-ov-file#context-map-cheat-sheet
+
+## 4. Event Driven Architecture
+
+When people in software engineering talk about event-driven architecture, what they are talking about?
+The response is not always the same, but in general they are talking about some of the following things:
+
+### 1- Event Notification:
+Emit an event as a mechanism to reverse the dependencies among two components.
+Like a TextBox in a GUI that emits an event instead of the test box calling the code to execute which would make the textbox depend on the business logic.
+So if the TextBox fires an event is the business logic that depends on knowing about the event, not the other way around.
+
+>Ex:
+We have two services in an insurance company: CustomerManagement and InsuranceQuoting
+The user interacts with CustomerManagement to change its address, but it turns out that we have to update its quotation based on that.
+If we make CM to call IQ endpoint, we have a nasty dependency. If we make CM to publish an event CustomerAddressUpdated
+that will be listened by IQ, then CM doesn't have to know about IQ, it's IQ who has to know about CM by knowing about its emitted event.
+
+Events vs Commands (ex: CustomerAddressUpdated vs RecuoteQuotationForCustomer)
+Determines the intention and the communication patterns. If you publish an event you are not interested in derived actions triggered by its publication.
+Events allows multiples consumer of the event to react to it without having to tell CM, so completely decoupled.
+
+But, there's no central place that tells you what happens when the customer change its address.
+No statement of overall behavior. Decoupling but the flow is difficult to follow
+
+### 2- Event-carried State Transfer
+
+Following the previous example, in the insurance company,
+Customer Management Service has a database of customers.
+What to put in the event? from more generic to more specific
+- SomethingCanged: All subscribers will have to react asking what has changed
+- Something about Bob changed. All subscribers will have to ask what changed about Bob
+- Bob's address has changed. All subscribers will have to ask what is the new address
+
+  So we see the publication of the event is creating extra traffic in our system, so if we want to reduce that
+  I will put all the needed information in the event, so I don't have to go back to the producer.
+- Bob's address has changed and I include old and new address.
+  But maybe the Insurance Quotation service needs to know extra info from the user when it calculates the new quotation and event consumers will have to ask CM every time it publishes an event. Can I eliminate this load?
+
+**Event-carried State Transfer**
+Event contains all the data that its downstream system will ever need. And the downstream systems will have to keep a copy of this data.
+IQ will keep a copy of all data so it has all the data it needs not the entire CustomerDB owned by CM but a good portion of it.
+
+- Benefit: No calls to CM improve performance, reduces load to CM, improve availability (if CM goes down IQ continues working)
+- Drawbacks: High availability comes with... rolling drums... lack of consistency: eventual consistency
+
+### 3- Event Sourcing
+
+When I want to change one person's address I go and delete its old address and I create the new address and I store the final state of my system in a database. Typically, with a user table and an address table relational schema.
+
+Alternatively:
+Create AddressChangedEvent and store it in a different storage area like a WAL (Write Append Log), then I process the event traditionally and update the current state of my system in the DB.
+WAL is a write append log: a write only store of ordered events where the sole operation that I can do is append an event.
+
+This leads two representations of the state:
+- Application State: Current state
+- Event Log: all the events ever changed application state
+At any time we can delete the application state and recalculate it by replaying the whole event log
+
+>**Example for devs**: git. log: commits. Application state: working copy. Snapshots for optimizations
+>**Example for people**: Accounting ledger. Application state: how much money do I have. Log: every single debit and credit ever applied
+
+Benefits:
+
+- Audit: Inspect how we reached a certain state
+- Debugging: Copy the system and feed the same events one by one reproducing the application state at every step.
+- Alternative State: Copy of all log and introduce a hypothetical event at a certain point so you get the application state under the hypothesis the event would have occurred. Branching in git
+  >Payroll example:
+  somebody worked 35 hours in a week, we record that, we send him a check, we update the sick pay, update pension benefits, etc... all sort of downstream happened.
+  And 6 month later someone says Ohh it wasn't 35 hours, it was 40. Now we have to recalculate all the adjustments. You can do it by hand or in an event sourced system you can copy the event log with the updated event and replay it to calculate the Application State, compare the two application states, do the diff and apply the changes.
+- Memory Image:
+  Why do I need to store my application state in a relational database if I can restore it my replaying event log?
+  I can keep application state in memory which is a lot faster (low latency 6M transactions per seconds).
+
+Costs:
+- Unfamiliar system
+- Calling external system. Other systems cannot time travel. I can not ask what response I got for this call two weeks ago.
+  Then I have to put every response of an external system as an event and make it part of the replay mechanism.
+- Event Schema: How can I store may events in a way I can replay them even if I change the code of my system.
+- Identifiers:
+    - CorrelationId: Used to tie together all events triggered by the same request
+    - EventId: unique identifiers
+    - Aggregate Id: Identifies the entity whose state is reconstructed by replaying events.
+    - Aggregate: Order, AggregateId = order-123
+
+            OrderCreated
+            AggregateId: order-123
+
+            ItemAdded
+            AggregateId: order-123
+            
+            OrderConfirmed
+            AggregateId: order-123
+            
+            
+            When loading `order-123`, the event store fetches all events with that Aggregate ID and replays them.
+
+    - Causation Id: Id of the event causing the current event. Allows to reconstruct causal chains.
+    - SequenceNumber: Used in aggregates for optimistic concurrency.
+      OrderCreated 1, Add Item 2. If I store a Confirmed event I expect it to be sorted with seq id 4.
+      Timestamps
+
+A useful way to think about these identifiers is to group them into three categories:
+
+- **Identity**: Aggregate ID, Event ID, Stream ID.
+- **Consistency**: Aggregate Version (or Sequence Number).
+- **Observability**: Correlation ID, Causation ID, Command ID, User ID, Tenant ID.
+
+Snapshot every day: We don't need to process older events. Partial event sourcing
 
 ## 5. CDC: Change Data Capture
 
@@ -943,142 +1082,177 @@ But if we are talking about a financial transaction, loosing an event is a big d
 **Event Driven Architecture**
 https://www.youtube.com/watch?v=STKCRSUsyP0
 
-## 4. Event Driven Architecture
 
-When people in software engineering talk about event-driven architecture, what they are talking about?
-The response is not always the same, but in general they are talking about some of the following things:
 
-### 1- Event Notification:
-Emit an event as a mechanism to reverse the dependencies among two components.
-Like a TextBox in a GUI that emits an event instead of the test box calling the code to execute which would make the textbox depend on the business logic.
-So if the TextBox fires an event is the business logic that depends on knowing about the event, not the other way around.
+## 6. Eventual Consistency
 
- >Ex:
-     We have two services in an insurance company: CustomerManagement and InsuranceQuoting
-     The user interacts with CustomerManagement to change its address, but it turns out that we have to update its quotation based on that.
-     If we make CM to call IQ endpoint, we have a nasty dependency. If we make CM to publish an event CustomerAddressUpdated
-     that will be listened by IQ, then CM doesn't have to know about IQ, it's IQ who has to know about CM by knowing about its emitted event.
+### 6.1 CAP theorem
 
-Events vs Commands (ex: CustomerAddressUpdated vs RecuoteQuotationForCustomer)
-Determines the intention and the communication patterns. If you publish an event you are not interested in derived actions triggered by its publication. 
-Events allows multiples consumer of the event to react to it without having to tell CM, so completely decoupled. 
+CAP theorem applies to distributed systems, systems with multiple nodes.
 
-But, there's no central place that tells you what happens when the customer change its address.
-No statement of overall behavior. Decoupling but the flow is difficult to follow
+#### Definitions
 
-### 2- Event-carried State Transfer
+C: Consistency(strong, not eventual) - At any moment I read the last write/commit from any node. As if all operations happened in a single, globally agreed order (linearizability).
+A: Availability - I always get a response from the system even if it's not the last write/commit.
+P: Partition tolerance - The system keeps working when some of the nodes looses communication.
 
-Following the previous example, in the insurance company,
-Customer Management Service has a database of customers.
-What to put in the event? from more generic to more specific
-  - SomethingCanged: All subscribers will have to react asking what has changed
-  - Something about Bob changed. All subscribers will have to ask what changed about Bob
-  - Bob's address has changed. All subscribers will have to ask what is the new address
+Notice that when we speak of loosing communication between nodes we can talk about:
+- Network error
+- Node restarts. 
+- Node is overwhelmed. Incoming request queue is full and new requests are being dropped.
+- Node runs out of disk space
+- etc ...
 
-    So we see the publication of the event is creating extra traffic in our system, so if we want to reduce that
-    I will put all the needed information in the event, so I don't have to go back to the producer.
- - Bob's address has changed and I include old and new address.
-     But maybe the Insurance Quotation service needs to know extra info from the user when it calculates the new quotation and event consumers will have to ask CM every time it publishes an event. Can I eliminate this load?
+#### Theorem
 
-**Event-carried State Transfer**
-Event contains all the data that its downstream system will ever need. And the downstream systems will have to keep a copy of this data.
-IQ will keep a copy of all data so it has all the data it needs not the entire CustomerDB owned by CM but a good portion of it.
+You always want to be Partition Tolerant. We don't want our system to crash in when we cannot reach a node.
+In this situation, we have to choose between two properties for our system to keep: Availability or Consistency (strong)
 
-- Benefit: No calls to CM improve performance, reduces load to CM, improve availability (if CM goes down IQ continues working)
-- Drawbacks: High availability comes with... rolling drums... lack of consistency: eventual consistency
+Example: 
+Let's imagine the minimum distributed system: a banking system with to nodes, two ATMs
 
-### 3- Event Sourcing
+- Both ATMs can process withdrawals independently.
+- Each ATM maintains a local copy of the account balance.
+- They communicate to synchronize changes.
+- There is no third node or central database.
 
-When I want to change one person's address I go and delete its old address and I create the new address and I store the final state of my system in a database. Typically, with a user table and an address table relational schema.
+Let's say I have 100$ in my account. In the regular case, when two withdrawal operations of 60$ that happens one in each ATM 
+sequentially, the first one will succeed and the second fill fail because lack of funds. The distributed system is keeping
+a important business rule in banking.
 
-Alternatively:
-Create AddressChangedEvent and store it in a different storage area like a WAL (Write Append Log), then I process the event traditionally and update the current state of my system in the DB.
-WAL is a write append log: a write only store of ordered events where the sole operation that I can do is append an event.
+In case of partition and having the same operations one in each ATM, I have two options to choose: Availability or Consistency
 
-This leads two representations of the state:
-    - Application State: Current state
-    - Event Log: all the events ever changed application state
-At any time we can delete the application state and recalculate it by replaying the whole event log
+- Availability: I let the operations succeed, although I might leave the system in inconsistent state.
+                After the first operation in ATM 1, the ATM 2 will still show a balance of 100$ to the user, which is in consistent.
+                So I've chosen availability, but I've lost consistency.
+                AP
+- Consistency: As I cannot guarantee the business invariant, I block the ATM screen with a message saying 'System temporally unavailable' 
+               My account balance will keep consistency but my system is not available. 
+               CP
 
->**Example for devs**: git. log: commits. Application state: working copy. Snapshots for optimizations
->**Example for people**: Accounting ledger. Application state: how much money do I have. Log: every single debit and credit ever applied
+You might try to show 'System temporally unavailable' only in one of the ATM's so the other one can 
+continue working in a consistent way. But this doesn't meet Availability's definition in CAP is 
+defined as “every request received by a non-failing [database] node in the system must result in a [non-error] response”
 
-Benefits: 
 
-- Audit: Inspect how we reached a certain state
-- Debugging: Copy the system and feed the same events one by one reproducing the application state at every step.
-- Alternative State: Copy of all log and introduce a hypothetical event at a certain point so you get the application state under the hypothesis the event would have occurred. Branching in git
-   >Payroll example:
-        somebody worked 35 hours in a week, we record that, we send him a check, we update the sick pay, update pension benefits, etc... all sort of downstream happened. 
-        And 6 month later someone says Ohh it wasn't 35 hours, it was 40. Now we have to recalculate all the adjustments. You can do it by hand or in an event sourced system you can copy the event log with the updated event and replay it to calculate the Application State, compare the two application states, do the diff and apply the changes.
-- Memory Image: 
-     Why do I need to store my application state in a relational database if I can restore it my replaying event log?
-     I can keep application state in memory which is a lot faster (low latency 6M transactions per seconds). 
+In the case of this banking example it is obvious that we should choose having CP system.
 
-Costs:
-- Unfamiliar system
-- Calling external system. Other systems cannot time travel. I can not ask what response I got for this call two weeks ago.
-Then I have to put every response of an external system as an event and make it part of the replay mechanism.
-- Event Schema: How can I store may events in a way I can replay them even if I change the code of my system.
-- Identifiers:
-    - CorrelationId: Used to tie together all events triggered by the same request
-    - EventId: unique identifiers
-    - Aggregate Id: Identifies the entity whose state is reconstructed by replaying events.
-    - Aggregate: Order, AggregateId = order-123
+If our two nodes system are implementing a social network where Alice and Bob are writing post each of them in different node, in case of partition
+we could choose availability over consistency and let them write the posts even if they miss each other messages.
+
+
+#### Criticism to CAP theorem:
+
+Dr. Eric Brewer gave a keynote speech at the Principles of Distributed Computing conference in 2000 called 
+‘Towards Robust Distributed Systems’. In it, he posed his ‘CAP Theorem’ - at the time unproven - which 
+illustrated the tensions between being correct and being always available in distributed systems.
+
+
+To call it a theorem the proof have to hold, and it only holds with a narrow definition of the terms:
+Consistency refers to a strong consistency like in ACID properties. Which means Linearizability.
+**Linearizability**: Everyone sees the system as if there were only one copy of the data, and all operations happened in a single, consistent sequence.
+
+Example of not Linearizable system:
+
+![img.png](img.png)
+
+CAP system model is a single read-write registry. It doesn't talk about distributed transaction involving multiple objects, they are simply out of the scope.
+
+**Availability**: Every request received by a non-failing [database] node in the system must result in a [non-error] response.
+Many so-called “highly available” (i.e. low downtime) systems actually do not meet this definition of availability.
+
+**Partition** can be much more that a network partition (node reboot, GC pause, bug, etc...)
+
+If your use of words matches the precise definitions of the proof, then the CAP theorem applies to you.
+If the CAP theorem doesn’t apply, that means you have to think through the trade-offs yourself.
+Which is the vast majority of the cases.
+
+For example, take any replicated database with a single leader, which is the standard way of setting up 
+replication in most relational databases. In this configuration, if a client is partitioned from the leader, 
+it cannot write to the database. Even though it may be able to read from a follower (a read-only replica), 
+the fact that it cannot write means any single-leader setup is not CAP-available. 
+Never mind that such configurations are often marketed as “high availability”.
+
+If single-leader replication is not CAP-available, does that make it “CP”? Wait, not so fast. 
+If you allow the application to make reads from a follower, and the replication is asynchronous 
+(the default in most databases), then a follower may be a little behind the leader when you read from it. 
+In this case, your reads will not be linearizable, i.e. not CAP-consistent.
+
+Werner Vogels, former CTO of Amazon, popularized the concept in his 2009 article Eventually Consistent – Revisited.
+
+The central idea is that consistency is not necessarily binary, there are levels of consistency.
+
+- Eventual consistency: 
+  I lose my strong consistency because I trade it for availability and speed. That means that I have 10 nodes but
+  I only write in one, and my operation succeeds. The write operation will be replicated to other nodes but this will take some time.
+  While my write is being replicate I could read from a non updated node and see an old value. So during a window of time
+  the system will show one value or another depending on which node I ask. This is not consistent but will eventually be 
+  consistent when all nodes will be in sync.
+
+  If my business rules can afford transient inconsistency it's a good choice because I will get availability and performance.
+  For a bank, it might not sound feasible but for a food delivery app it might work.
+
+- Causal consistency:
+  We have to distinguish between:
+   - causal operations: which has a causal relation
+   - concurrent operations: which are unrelated
+
+   A system holding casual consistency preserves cause-and-effect relationships between operations across the distributed system. 
+   Example: user A post a comment PA in a social network. User B replies to PA with PB. We have a causal relation because PB is causally dependant
+   on PA. Then the system should guarantee that, even PA is first written in node 1 and PB is written in node 2, when I read from node 3
+   I can only return PB if the node has already replicated PA, otherwise the user would see PB without PA which is not respecting the causal consistency.
+   Causal consistency requires that no replica or client can observe PB without also observing PA first.
+
+   By contrast to unrelated post are not guaranteed to be shown in the order they have been produced. Universal order of events is not guaranteed.  
+
+   MongoDB offers causal consistency as a configurable guarantee. 
+   A naive implementation will use timestamps, but physical clocks can drift.
+   Physical clocks are not perfect because hardware is not perfect. Additionally, a bunch of  events could occur faster than clock resolution.
+   Because network delays, timestamping an event in one machine may not reflect the time when it comes visible in other machines.
+   Logic clocks to the rescue: Lamport clocks and vector clocks. These abstractions encode the 'happens before' relationship between events
+   which we use for causality.
+   
+
+- Read-your-writes consistency:
   
-            OrderCreated
-            AggregateId: order-123
+  I want to change my profile name in a social network. I don't care if some users see my old name for a couple of minutes 
+  until the system is in sync. However, I want to see the changes I've just made bacause other wise I will retry and I will 
+  have a bad user experience like if the system was not working. 
+  How to implement that: 
+    - Sticky routing the user to the same node until the sync is done. 
+    - Versioning: After the write in my profile I get that it is version 2, so in next reads I receive v1 the system waits or reroutes me to another node.
 
-            ItemAdded
-            AggregateId: order-123
-            
-            OrderConfirmed
-            AggregateId: order-123
-            
-            
-            When loading `order-123`, the event store fetches all events with that Aggregate ID and replays them.
+  MongoDB supports read-your-writes as one of four causal consistency guarantees.
+  In Cassandra the general condition is: W + R > RF
+    Where:
+    - W (write quorum) = minimum number of replicas acknowledging the write. I send the write to RF nodes, but I only wait for W Ack's.
+    - R (read quorum)  = minimum number of replicas participating in the read. I send the read to RF nodes, but I only wait for R Ack's.
+    - RF = replication factor
+  
+  That is called quorum overlap: the replicas that acknowledge a write and the replicas consulted by a subsequent read must have at least one node in common.
+  This doesn't mean Cassandra has strong consistency. It can have (if configured) read-your-writes guarantee for a given partition. 
 
-    - Causation Id: Id of the event causing the current event. Allows to reconstruct causal chains.
-    - SequenceNumber: Used in aggregates for optimistic concurrency.
-            OrderCreated 1, Add Item 2. If I store a Confirmed event I expect it to be sorted with seq id 4.
-            Timestamps
-            
-A useful way to think about these identifiers is to group them into three categories:
+- Session consistency: Read your writes inside a session
 
-- **Identity**: Aggregate ID, Event ID, Stream ID.
-- **Consistency**: Aggregate Version (or Sequence Number).
-- **Observability**: Correlation ID, Causation ID, Command ID, User ID, Tenant ID.
-    
-Snapshot every day: We don't need to process older events. Partial event sourcing
+  Imagine I start a session in a e-commerce place. I add an iPhone to the cart and then a case. Well, I want to see the iPhone and the case until the end of the session.
+  If I close the session just before buying but with the selected items in the cart, I don't guarantee that I will find the cart as I left it.
+  Maybe yes or maybe no. Is not a guarantee because I have read-your-writes guarantee but only inside my session.
 
-4- **CQRS**: Command Query Responsibility Segregation
+- Monotonic read consistency: The version of the object I see is always increasing. Once I've seen a
+  version of an object I will never see an older version of the same object.
+  Send minimal acceptable version of an object with the read request.
+  
+- Monotonic writes consistency: Writes from the same client must be executed in the same order they were issued.
+  Concerns write ordering, not read visibility.
+  Monotonic writes is one component of causal consistency, but it does not provide the full causal consistency guarantee.
+  Order state updates from Created, Paid, Shipped 
 
+https://martin.kleppmann.com/2015/05/11/please-stop-calling-databases-cp-or-ap.html
 
+ACID vs BASE
 
-- One path handle state updates
-- It updates 3 different schemas variants corresponding to different query needs
+B A: Basically Available. The system attempts to remain operational and respond to requests despite failures.
+S: Soft state. The system's state can change over time, even without new user input, because of background replication and reconciliation.
+E: If updates stop, replicas eventually converge to a consistent state.
 
-Problem: Eventual consistency (inconsistency window)
-Suited when the write path is very different that the read path. Like unfrequent writes that triggers complex calculations, frequent simple reads.
-
-
-Possible implementation:
-
-- Write path produce events that are stored in a Kafka topic. Writes are fast
-- The consumers calculate a view of the current state by reducing the event flow suitable for each use case. 
-  One can be a search index database like Elasticsearch (full text search), another for data analytics like Snowflake, 
-  SQL database for regular operations.
-  Customer service needs to retrieve an order and its current status. Regular SQL
-  The search engine needs to find orders using customer names, product names, filters... Elasticsearch
-  The analytics team needs to calculate sales by product, country, month, etc... Snowflake
-
-You can have CQRS with event driven projections.
-
-How can we have CQRS without event sourcing: 
-
-We do write operation in a conventional SQL database. We use a Change Data Capture tool to publish events to feed other 
-read views of the state (optimized for the use case). Is not an event source architecture because the 
-source of truth for the state is not an event log.
-
-
-DDD cheat sheet https://github.com/ddd-crew/context-mapping?tab=readme-ov-file#context-map-cheat-sheet
+So soft state is a consequence of eventual consistency
