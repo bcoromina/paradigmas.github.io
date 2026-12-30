@@ -150,7 +150,7 @@ For example, the Ordering subdomain can have two bounded contexts:
       Capturing, validating, checking inventory, customer communications, handling returns...
     - Order Fulfillment: Physical work in the warehouse: receiving, processing, packing, shipping...
 
-- One bounded context can have multiple subdomains.
+- One bounded context can belong or cover multiple subdomains.
 Example: An online learning platform that has the following subdomains:
 - Learning Progression: Track student progress through courses and modules.
 - Assessments: Tracks student assessments for modules and courses.
@@ -173,7 +173,7 @@ We are happy because each business subdomain has one bounded context.
 The organization is structured based on how the domain brakes down, and we organize software around that. That's an ideal situation.
 
 But then concepts changes in the business. Somebody says: "We have to align with market segments not with types of accounts"
-The organization is restructured. We will have a department for Business Accounts and another for Personal Accounts, and these are our subdomains.
+The organization is restructured. We will have a department for Business Accounts and another for Personal Accounts.
 The bounded context remains the same. The software remains the same. 
 Now we have two teams and each one needs CashAccounts and CreditCards. 
 Stewardship can become unclear because both teams might want to evolve each bounded context so it requires some coordination to do it well.
@@ -1092,7 +1092,8 @@ CAP theorem applies to distributed systems, systems with multiple nodes.
 
 #### Definitions
 
-C: Consistency(strong, not eventual) - At any moment I read the last write/commit from any node. As if all operations happened in a single, globally agreed order (linearizability).
+C: Consistency(strong, not eventual) - At any moment I read the last write/commit from any node. 
+As if all operations happened in a single, globally agreed order (linearizability).
 A: Availability - I always get a response from the system even if it's not the last write/commit.
 P: Partition tolerance - The system keeps working when some of the nodes looses communication.
 
