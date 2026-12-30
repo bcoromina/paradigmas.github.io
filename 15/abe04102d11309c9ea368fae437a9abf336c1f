@@ -1,0 +1,15 @@
+software_design_II.md
+  h_6843c755642ce3 153,176
+  h_6843c755642ce3 1095-1096
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "15abe04102d11309c9ea368fae437a9abf336c1f",
+  "prompts": {},
+  "humans": {
+    "h_6843c755642ce3": {
+      "author": "bernat-corommina <bernat.coromina@glovoapp.com>"
+    }
+  }
+}
